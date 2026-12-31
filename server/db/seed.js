@@ -8,6 +8,7 @@ const KG_PER_MEAL = 0.4;
 const CO2E_PER_KG = 2.5;
 const COST_PER_MEAL_BASE = 12;
 const HISTORY_DAYS = 30;
+const DEFAULT_CITY_ZONE_ID = 'bengaluru-01';
 // Spec wording "30 records" refers to 30 daily history deliveries (1 listing + 1 payment per day).
 // Each daily delivery records 1 impact_events row per metric kind below: 30 x 4 = 120 rows.
 const IMPACT_EVENT_KINDS = ['meals_saved', 'kg_diverted', 'co2e_avoided', 'cost_per_meal'];
@@ -86,9 +87,9 @@ function seedIfEmpty(db) {
   const insListing = db.prepare(`
     INSERT INTO listings (
       id, donor_id, food_type, quantity_value, quantity_unit, pickup_by, storage, allergens,
-      area, lat, lng, status, claimed_by_receiver_id, claimed_by_volunteer_id,
+      area, city_zone_id, lat, lng, status, claimed_by_receiver_id, claimed_by_volunteer_id,
       posted_at, claimed_at, collected_at, delivered_at, expires_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const insMatch = db.prepare(`
     INSERT INTO matches (listing_id, receiver_id, score, distance_score, quantity_fit_score, time_to_spoil_score, need_score)
@@ -124,6 +125,7 @@ function seedIfEmpty(db) {
         l.storage,
         JSON.stringify(l.allergens),
         donor[3],
+        l.city_zone_id || DEFAULT_CITY_ZONE_ID,
         donor[4],
         donor[5],
         l.status,
@@ -177,6 +179,7 @@ function seedIfEmpty(db) {
         'hot',
         '[]',
         donor[3],
+        DEFAULT_CITY_ZONE_ID,
         donor[4],
         donor[5],
         'delivered',

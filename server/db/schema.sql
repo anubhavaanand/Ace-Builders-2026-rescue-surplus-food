@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS listings (
   allergens TEXT NOT NULL DEFAULT '[]',
   photo_data_url TEXT,
   area TEXT NOT NULL,
+  city_zone_id TEXT NOT NULL DEFAULT 'bengaluru-01',
   lat REAL NOT NULL,
   lng REAL NOT NULL,
   status TEXT NOT NULL DEFAULT 'posted' CHECK (status IN ('posted','claimed','collected','delivered','expired')),
@@ -50,6 +51,8 @@ CREATE TABLE IF NOT EXISTS listings (
   delivered_at DATETIME,
   expires_at DATETIME NOT NULL
 );
+
+CREATE INDEX IF NOT EXISTS idx_listings_city_zone_id ON listings(city_zone_id);
 
 CREATE TABLE IF NOT EXISTS matches (
   listing_id TEXT NOT NULL REFERENCES listings(id),
