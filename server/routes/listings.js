@@ -8,8 +8,9 @@ const { haversineKm, calculateSuggestedContribution } = require('../services/con
 
 const router = express.Router();
 
+// Hot instruction matches 04-API-CONTRACT.md (PROMPT-LOG.md); cold/ambient are not prescribed by the spec so existing text is retained.
 const HANDLING = {
-  hot: 'Keep above 60°C until served',
+  hot: 'Keep hot. Do not leave unattended above 2 hours.',
   cold: 'Keep at or below 5°C',
   ambient: 'Store in a dry, cool place',
 };
@@ -31,6 +32,8 @@ router.post('/', validateListing, (req, res) => {
   const allergens = JSON.stringify(Array.isArray(b.allergens) ? b.allergens : []);
   const listing = { quantity_value: b.quantity_value, pickup_by: pickupBy, lat: b.lat, lng: b.lng };
   const nowMs = Date.now();
+
+  const area = typeof b.area === 'string' && b.area.trim() ? b.area.trim() : req.donor.area;
 
   const insertListing = db.prepare(`
     INSERT INTO listings (
@@ -56,7 +59,7 @@ router.post('/', validateListing, (req, res) => {
       pickupBy,
       b.storage,
       allergens,
-      req.donor.area,
+      area,
       b.lat,
       b.lng,
       pickupBy
@@ -198,10 +201,10 @@ router.post('/:id/transition', (req, res) => {
   }
 
   const listing = db.prepare('SELECT status, quantity_value, quantity_unit FROM listings WHERE id = ?').get(req.params.id);
-  if (!listing) return notFound(res, 'Listing not found');
+  if (!listing) return notFound(res, 'listing not found');
 
   const rule = TRANSITIONS[to];
-  const notAllowed = () => res.status(422).json({ error: `Transition ${listing.status} -> ${to} is not allowed` });
+  const notAllowed = () => res.status(422).json({ error: `cannot transition from ${listing.status} to ${to}` });
   if (listing.status !== rule.from) return notAllowed();
 
   const apply = db.transaction(() => {
