@@ -30,6 +30,8 @@ router.post('/', validateListing, (req, res) => {
   const listing = { quantity_value: b.quantity_value, pickup_by: pickupBy, lat: b.lat, lng: b.lng };
   const nowMs = Date.now();
 
+  const area = typeof b.area === 'string' && b.area.trim() ? b.area.trim() : req.donor.area;
+
   const insertListing = db.prepare(`
     INSERT INTO listings (
       id, donor_id, food_type, quantity_value, quantity_unit, pickup_by, storage, allergens,
@@ -52,7 +54,7 @@ router.post('/', validateListing, (req, res) => {
       pickupBy,
       b.storage,
       allergens,
-      req.donor.area,
+      area,
       b.lat,
       b.lng,
       pickupBy
