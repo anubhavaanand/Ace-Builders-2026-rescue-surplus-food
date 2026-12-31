@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import MetricBox from '../components/MetricBox.jsx';
+import CsrSponsorPanel from '../components/CsrSponsorPanel.jsx';
 import { getImpact } from '../api/client.js';
 
 // Keys below match the metrics object returned by server/services/impact.js.
@@ -68,6 +69,8 @@ export default function Impact() {
           paid: <strong className="text-green-600">₹0</strong>
         </p>
       </div>
+
+      <CsrSponsorPanel />
     </section>
   );
 }

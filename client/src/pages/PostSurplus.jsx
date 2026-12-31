@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { createListing } from '../api/client.js';
 import { useRoleContext } from '../context/RoleContext.jsx';
 import useTimer from '../hooks/useTimer.js';
 import Timer from '../components/Timer.jsx';
+import SuggestedContributionCard from '../components/SuggestedContributionCard.jsx';
 
 // Donor locations copied from server/db/seed.js (DONORS). Keep in sync with the seed.
 const DONOR_LOCATIONS = {
@@ -13,6 +14,15 @@ const DONOR_LOCATIONS = {
   D5: { area: 'HSR Layout', lat: 12.9116, lng: 77.6389 },
   D6: { area: 'Jayanagar', lat: 12.9308, lng: 77.5831 },
 };
+const DONOR_TYPES = {
+  D1: 'caterer',
+  D2: 'restaurant',
+  D3: 'hostel_mess',
+  D4: 'event_organiser',
+  D5: 'restaurant',
+  D6: 'hostel_mess',
+};
+const LARGE_DONOR_TYPES = new Set(['caterer', 'hotel', 'cloud_kitchen', 'event_organiser']);
 
 const FOOD_OPTIONS = [
   { value: 'veg', label: 'Veg' },
@@ -29,6 +39,9 @@ const STORAGE_OPTIONS = [
   { value: 'ambient', label: 'Ambient' },
 ];
 const ALLERGEN_OPTIONS = ['Dairy', 'Nuts', 'Gluten', 'Shellfish', 'None'];
+const ALLOWED_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const MAX_PHOTO_DATA_URL_LENGTH = 500 * 1024;
+const PHOTO_DATA_URL_RE = /^data:image\/(jpeg|png|webp);base64,/;
 
 // Local time as 'YYYY-MM-DDTHH:MM' for <input type="datetime-local">.
 function toLocalInputValue(date) {
@@ -87,8 +100,58 @@ export default function PostSurplus() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null); // { message, field }
   const [posted, setPosted] = useState(null); // createListing response
+  const [photoDataUrl, setPhotoDataUrl] = useState(null);
+  const [photoName, setPhotoName] = useState('');
+  const photoInputRef = useRef(null);
 
   const update = (key, value) => setForm((f) => ({ ...f, [key]: value }));
+
+  const clearPhoto = () => {
+    setPhotoDataUrl(null);
+    setPhotoName('');
+    if (photoInputRef.current) photoInputRef.current.value = '';
+  };
+
+  const handlePhotoChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) {
+      clearPhoto();
+      return;
+    }
+    if (!ALLOWED_PHOTO_TYPES.includes(file.type)) {
+      clearPhoto();
+      setError({ message: 'Photo must be a JPEG, PNG, or WebP image', field: 'photo_data_url' });
+      return;
+    }
+    // Base64 expands binary data by ~4/3, so quickly reject clearly oversized files.
+    if (file.size > MAX_PHOTO_DATA_URL_LENGTH) {
+      clearPhoto();
+      setError({ message: 'Photo is too large. Please choose an image under 375 KB.', field: 'photo_data_url' });
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      if (!PHOTO_DATA_URL_RE.test(result)) {
+        clearPhoto();
+        setError({ message: 'Photo must be a valid JPEG, PNG, or WebP image', field: 'photo_data_url' });
+        return;
+      }
+      if (result.length > MAX_PHOTO_DATA_URL_LENGTH) {
+        clearPhoto();
+        setError({ message: 'Photo exceeds the 500 KB encoded limit. Choose a smaller image.', field: 'photo_data_url' });
+        return;
+      }
+      setError((prev) => (prev?.field === 'photo_data_url' ? null : prev));
+      setPhotoDataUrl(result);
+      setPhotoName(file.name);
+    };
+    reader.onerror = () => {
+      clearPhoto();
+      setError({ message: 'Could not read the selected photo. Please try again.', field: 'photo_data_url' });
+    };
+    reader.readAsDataURL(file);
+  };
 
   // 'None' is represented by an empty allergens array.
   const toggleAllergen = (name) => {
@@ -127,7 +190,7 @@ export default function PostSurplus() {
 
     setSubmitting(true);
     try {
-      const res = await createListing({
+      const payload = {
         food_type: form.food_type,
         quantity_value: qty,
         quantity_unit: form.quantity_unit,
@@ -138,7 +201,11 @@ export default function PostSurplus() {
         area: loc.area,
         lat: loc.lat,
         lng: loc.lng,
-      });
+      };
+      if (photoDataUrl) {
+        payload.photo_data_url = photoDataUrl;
+      }
+      const res = await createListing(payload);
       freeze();
       setPosted(res);
     } catch (err) {
@@ -159,8 +226,11 @@ export default function PostSurplus() {
       <Timer display={formatted} frozen={frozen} />
 
       {posted && (
-        <div role="status" className="rounded-xl bg-green-600 p-4 font-semibold text-white">
-          Posted in {formatted} • {posted.matched_count} receivers matched • Listing #{posted.id}
+        <div className="space-y-3">
+          <div role="status" className="rounded-xl bg-green-600 p-4 font-semibold text-white">
+            Posted in {formatted} • {posted.matched_count} receivers matched • Listing #{posted.id}
+          </div>
+          <SuggestedContributionCard suggestion={posted.suggested_contribution} />
         </div>
       )}
 
@@ -247,6 +317,43 @@ export default function PostSurplus() {
             })}
           </div>
         </Field>
+
+        <Field legend="Photo (optional)" invalid={error?.field === 'photo_data_url'}>
+          <input
+            ref={photoInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            aria-label="Upload food photo"
+            onChange={handlePhotoChange}
+            className="block w-full rounded-lg border-2 border-dashed border-gray-300 bg-white p-3 text-sm text-gray-700 file:mr-3 file:min-h-[40px] file:rounded-lg file:border-0 file:bg-green-600 file:px-4 file:py-2 file:font-semibold file:text-white"
+          />
+          <p className="text-xs text-gray-600">JPEG, PNG, or WebP (max 500 KB encoded, roughly 375 KB file).</p>
+          {photoDataUrl && (
+            <div className="space-y-2 rounded-xl border border-gray-200 bg-white p-3">
+              <img
+                src={photoDataUrl}
+                alt={photoName ? `Preview of ${photoName}` : 'Selected food photo preview'}
+                className="max-h-56 w-full rounded-lg object-cover"
+              />
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate text-sm text-gray-700">{photoName}</span>
+                <button
+                  type="button"
+                  onClick={clearPhoto}
+                  className="min-h-[40px] shrink-0 rounded-lg border-2 border-gray-300 bg-white px-3 text-sm font-semibold text-gray-800"
+                >
+                  Remove photo
+                </button>
+              </div>
+            </div>
+          )}
+        </Field>
+
+        <p className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">
+          {LARGE_DONOR_TYPES.has(DONOR_TYPES[donorId])
+            ? 'Optional suggested contribution: ₹20 base + ₹5/km — shown after matching as a suggestion only, never a gate. Receivers always pay ₹0.'
+            : 'Free to post (₹0) for small donors. Larger donors see an optional ₹20 base + ₹5/km suggestion — never a gate; receivers always pay ₹0.'}
+        </p>
 
         <button
           type="submit"
