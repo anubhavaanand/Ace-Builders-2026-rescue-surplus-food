@@ -8,6 +8,10 @@ const KG_PER_MEAL = 0.4;
 const CO2E_PER_KG = 2.5;
 const COST_PER_MEAL_BASE = 12;
 const HISTORY_DAYS = 30;
+// Spec wording "30 records" refers to 30 daily history deliveries (1 listing + 1 payment per day).
+// Each daily delivery records 1 impact_events row per metric kind below: 30 x 4 = 120 rows.
+const IMPACT_EVENT_KINDS = ['meals_saved', 'kg_diverted', 'co2e_avoided', 'cost_per_meal'];
+const EXPECTED_HISTORY_IMPACT_EVENTS = HISTORY_DAYS * IMPACT_EVENT_KINDS.length;
 
 // id, name, type, area, lat, lng, is_verified
 const DONORS = [
@@ -150,7 +154,8 @@ function seedIfEmpty(db) {
       insPayment.run(crypto.randomUUID(), l.id, p.donor_contribution, p.csr_coverage);
     }
 
-    // 30 days of synthetic delivered history: one listing, four impact events and one payment per day.
+    // 30 daily history records (1 delivered listing + 1 payment per day).
+    // Each record emits IMPACT_EVENT_KINDS.length (4) impact_events rows => EXPECTED_HISTORY_IMPACT_EVENTS (120) total.
     const receiverIds = RECEIVERS.map((r) => r[0]);
     const volunteerIds = VOLUNTEERS.map((v) => v[0]);
     for (let d = 1; d <= HISTORY_DAYS; d++) {
@@ -184,31 +189,29 @@ function seedIfEmpty(db) {
         at(dayBase)
       );
 
-      insImpact.run(crypto.randomUUID(), listingId, 'meals_saved', meals, 'quantity_value (meals)', JSON.stringify({ meals }));
-      insImpact.run(
-        crypto.randomUUID(),
-        listingId,
-        'kg_diverted',
-        kg,
-        'meals × 0.4 kg per meal',
-        JSON.stringify({ meals, kg_per_meal: KG_PER_MEAL })
-      );
-      insImpact.run(
-        crypto.randomUUID(),
-        listingId,
-        'co2e_avoided',
-        co2e,
-        'kg_diverted × 2.5 kg CO₂e per kg food',
-        JSON.stringify({ kg, co2e_per_kg: CO2E_PER_KG })
-      );
-      insImpact.run(
-        crypto.randomUUID(),
-        listingId,
-        'cost_per_meal',
-        cost,
-        'meals * 12',
-        JSON.stringify({ meals, cost_per_meal_base: COST_PER_MEAL_BASE })
-      );
+      const metricsByKind = {
+        meals_saved: { value: meals, formula: 'quantity_value (meals)', inputs: { meals } },
+        kg_diverted: {
+          value: kg,
+          formula: 'meals × 0.4 kg per meal',
+          inputs: { meals, kg_per_meal: KG_PER_MEAL },
+        },
+        co2e_avoided: {
+          value: co2e,
+          formula: 'kg_diverted × 2.5 kg CO₂e per kg food',
+          inputs: { kg, co2e_per_kg: CO2E_PER_KG },
+        },
+        cost_per_meal: {
+          value: cost,
+          formula: 'meals * 12',
+          inputs: { meals, cost_per_meal_base: COST_PER_MEAL_BASE },
+        },
+      };
+
+      for (const kind of IMPACT_EVENT_KINDS) {
+        const metric = metricsByKind[kind];
+        insImpact.run(crypto.randomUUID(), listingId, kind, metric.value, metric.formula, JSON.stringify(metric.inputs));
+      }
 
       const donorContribution = randInt(0, 120);
       insPayment.run(crypto.randomUUID(), listingId, donorContribution, 240 - donorContribution);
