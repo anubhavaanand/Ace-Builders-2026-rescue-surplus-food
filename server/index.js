@@ -6,7 +6,7 @@ const listingsRouter = require('./routes/listings');
 const impactRouter = require('./routes/impact');
 
 const app = express();
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
 
 const db = getDb();
 if (db.prepare('SELECT COUNT(*) AS n FROM donors').get().n === 0) {

@@ -33,8 +33,8 @@ router.post('/', validateListing, (req, res) => {
   const insertListing = db.prepare(`
     INSERT INTO listings (
       id, donor_id, food_type, quantity_value, quantity_unit, pickup_by, storage, allergens,
-      area, lat, lng, status, expires_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'posted', ?)
+      photo_data_url, area, lat, lng, status, expires_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'posted', ?)
   `);
   const insertMatch = db.prepare(`
     INSERT INTO matches (listing_id, receiver_id, score, distance_score, quantity_fit_score, time_to_spoil_score, need_score)
@@ -52,6 +52,7 @@ router.post('/', validateListing, (req, res) => {
       pickupBy,
       b.storage,
       allergens,
+      req.photoDataUrl ?? null,
       req.donor.area,
       b.lat,
       b.lng,
