@@ -4,6 +4,7 @@ const { getDb } = require('../db/connection');
 const { validateListing, notFound } = require('../middleware/validate');
 const { scoreFor, parseUtc, toSqlDatetime } = require('../services/matching');
 const { applyExpiry } = require('../services/expiry');
+const { haversineKm, calculateSuggestedContribution } = require('../services/contribution');
 
 const router = express.Router();
 
@@ -42,6 +43,8 @@ router.post('/', validateListing, (req, res) => {
   `);
 
   const receivers = db.prepare('SELECT * FROM receivers').all();
+  let bestScore = -Infinity;
+  let bestReceiver = null;
   db.transaction(() => {
     insertListing.run(
       id,
@@ -59,11 +62,28 @@ router.post('/', validateListing, (req, res) => {
     );
     for (const r of receivers) {
       const { score, components: c } = scoreFor(listing, r, nowMs);
+      if (score > bestScore) {
+        bestScore = score;
+        bestReceiver = r;
+      }
       insertMatch.run(id, r.id, score, c.distance_score, c.quantity_fit_score, c.time_to_spoil_score, c.need_score);
     }
   })();
 
-  res.status(201).json({ id, status: 'posted', matched_count: receivers.length, expires_at: pickupBy });
+  const donorRow = db.prepare('SELECT type FROM donors WHERE id = ?').get(b.donor_id);
+  const distanceKm = bestReceiver ? haversineKm(b.lat, b.lng, bestReceiver.lat, bestReceiver.lng) : 0;
+  const suggestedContribution = calculateSuggestedContribution({
+    donorType: donorRow ? donorRow.type : undefined,
+    distanceKm,
+  });
+
+  res.status(201).json({
+    id,
+    status: 'posted',
+    matched_count: receivers.length,
+    expires_at: pickupBy,
+    suggested_contribution: suggestedContribution,
+  });
 
 });
 
@@ -259,6 +279,21 @@ router.get('/:id', (req, res) => {
       ? `Contact ${listing.donor_name} at ${listing.area} zone. Ask for the event coordinator on arrival.`
       : null;
 
+  const receiverCoords = listing.claimed_by_receiver_id
+    ? db.prepare('SELECT lat, lng FROM receivers WHERE id = ?').get(listing.claimed_by_receiver_id)
+    : db
+        .prepare(
+          'SELECT r.lat, r.lng FROM matches m JOIN receivers r ON r.id = m.receiver_id WHERE m.listing_id = ? ORDER BY m.score DESC LIMIT 1'
+        )
+        .get(listing.id);
+  const distanceKm = receiverCoords
+    ? haversineKm(listing.lat, listing.lng, receiverCoords.lat, receiverCoords.lng)
+    : 0;
+  const suggestedContribution = calculateSuggestedContribution({
+    donorType: listing.donor_type,
+    distanceKm,
+  });
+
   res.status(200).json({
     listing,
     handling: {
@@ -269,6 +304,7 @@ router.get('/:id', (req, res) => {
     allergens,
     disclaimer: DISCLAIMER,
     pickup_instructions: pickupInstructions,
+    suggested_contribution: suggestedContribution,
   });
 });
 
