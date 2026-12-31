@@ -39,11 +39,25 @@ export default function ListingDetail() {
   const doNotConsumeAfter = handling?.do_not_consume_after;
   const doNotConsumeText = doNotConsumeAfter ? new Date(doNotConsumeAfter).toLocaleString() : '—';
   const expired = listing.status === 'expired' || handling?.time_window_minutes === 0;
+  const photoSrc =
+    typeof listing.photo_data_url === 'string' &&
+    /^data:image\/(jpeg|png|webp);base64,/.test(listing.photo_data_url)
+      ? listing.photo_data_url
+      : null;
 
   return (
     <article className="space-y-4">
       {expired && (
         <p role="alert" className="rounded-xl border-2 border-red-600 bg-red-50 p-3 text-lg font-bold text-red-700">EXPIRED</p>
+      )}
+      {photoSrc && (
+        <div className="overflow-hidden rounded-2xl border border-gray-200 bg-gray-50">
+          <img
+            src={photoSrc}
+            alt={`${listing.food_type.replace(/_/g, ' ')} surplus food listing`}
+            className="max-h-80 w-full object-cover"
+          />
+        </div>
       )}
       <h1 className="text-2xl font-bold capitalize">{listing.food_type.replace(/_/g, ' ')}</h1>
       <p className="text-base">
