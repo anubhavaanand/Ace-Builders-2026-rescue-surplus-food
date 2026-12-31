@@ -7,8 +7,9 @@ const { applyExpiry } = require('../services/expiry');
 
 const router = express.Router();
 
+// Hot instruction matches 04-API-CONTRACT.md (PROMPT-LOG.md); cold/ambient are not prescribed by the spec so existing text is retained.
 const HANDLING = {
-  hot: 'Keep above 60°C until served',
+  hot: 'Keep hot. Do not leave unattended above 2 hours.',
   cold: 'Keep at or below 5°C',
   ambient: 'Store in a dry, cool place',
 };

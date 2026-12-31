@@ -235,22 +235,35 @@ test('D7: GET /api/listings/:id returns contract hot storage_instruction and pre
   assert.equal(ambient.payload.handling.storage_instruction, 'Store in a dry, cool place');
 });
 
-test('E11: POST /api/listings returns exact message when pickup_by is missing', async () => {
+test('E11: POST /api/listings returns exact message when pickup_by is missing and preserves invalid/past message', async () => {
   const { invoke } = createHarness();
-  const res = await invoke('POST', '/', {
-    body: validListingBody({ pickup_by: undefined }),
+  for (const missing of [undefined, null, '']) {
+    const res = await invoke('POST', '/', {
+      body: validListingBody({ pickup_by: missing }),
+    });
+    assert.equal(res.statusCode, 400);
+    assert.deepEqual(res.payload, { error: 'pickup_by is required', field: 'pickup_by' });
+  }
+
+  const past = await invoke('POST', '/', {
+    body: validListingBody({ pickup_by: new Date(Date.now() - 60_000).toISOString() }),
   });
-  assert.equal(res.statusCode, 400);
-  assert.deepEqual(res.payload, { error: 'pickup_by is required', field: 'pickup_by' });
+  assert.equal(past.statusCode, 400);
+  assert.deepEqual(past.payload, {
+    error: 'pickup_by must be a valid date-time that is now or in the future',
+    field: 'pickup_by',
+  });
 });
 
 test('E12: POST /api/listings returns exact message when quantity_value <= 0', async () => {
   const { invoke } = createHarness();
-  const res = await invoke('POST', '/', {
-    body: validListingBody({ quantity_value: 0 }),
-  });
-  assert.equal(res.statusCode, 400);
-  assert.deepEqual(res.payload, { error: 'quantity must be greater than 0', field: 'quantity_value' });
+  for (const badQty of [0, -5]) {
+    const res = await invoke('POST', '/', {
+      body: validListingBody({ quantity_value: badQty }),
+    });
+    assert.equal(res.statusCode, 400);
+    assert.deepEqual(res.payload, { error: 'quantity must be greater than 0', field: 'quantity_value' });
+  }
 });
 
 test('E13: POST /api/listings returns exact message when food_type is invalid', async () => {
