@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { seedIfEmpty } = require('../db/seed');
+const { seedIfEmpty, getSeedCounts } = require('../db/seed');
 
 function createMockDb(initialDonors = 0) {
   const inserts = {
@@ -98,5 +98,71 @@ test('seedIfEmpty creates 30 daily history listings, 30 history payments, and 12
       historyListingIds.has(event[1]),
       `expected impact_event ${event[0]} to reference a history listing, got ${event[1]}`
     );
+  }
+});
+
+test('getSeedCounts matches actual seeded row counts and per-kind distribution', () => {
+  const counts = getSeedCounts();
+  assert.deepEqual(counts.impactEventKinds, [
+    'meals_saved',
+    'kg_diverted',
+    'co2e_avoided',
+    'cost_per_meal',
+  ]);
+  assert.equal(counts.historyDays, 30);
+  assert.equal(counts.impactEventsPerHistoryDay, 4);
+  assert.equal(counts.impactEvents, counts.historyDays * counts.impactEventsPerHistoryDay);
+  assert.equal(counts.impactEvents, 120);
+
+  const db = createMockDb();
+  assert.equal(seedIfEmpty(db), true);
+
+  assert.equal(db.inserts.donors.length, counts.donors);
+  assert.equal(db.inserts.receivers.length, counts.receivers);
+  assert.equal(db.inserts.volunteers.length, counts.volunteers);
+  assert.equal(db.inserts.listings.length, counts.totalListings);
+  assert.equal(db.inserts.payments.length, counts.totalPayments);
+  assert.equal(db.inserts.impact_events.length, counts.impactEvents);
+
+  const perKind = new Map();
+  const perListingKinds = new Map();
+  for (const [, listingId, kind] of db.inserts.impact_events) {
+    perKind.set(kind, (perKind.get(kind) ?? 0) + 1);
+    if (!perListingKinds.has(listingId)) perListingKinds.set(listingId, new Set());
+    perListingKinds.get(listingId).add(kind);
+  }
+
+  assert.equal(perKind.size, counts.impactEventsPerHistoryDay);
+  for (const kind of counts.impactEventKinds) {
+    assert.equal(perKind.get(kind), counts.historyDays, `expected ${counts.historyDays} ${kind} events`);
+  }
+
+  assert.equal(perListingKinds.size, counts.historyListings);
+  for (const [listingId, kinds] of perListingKinds) {
+    assert.equal(kinds.size, counts.impactEventsPerHistoryDay, `expected all 4 kinds for ${listingId}`);
+  }
+});
+
+test('seedIfEmpty is idempotent and does not duplicate rows on subsequent calls', () => {
+  const db = createMockDb();
+  assert.equal(seedIfEmpty(db), true);
+
+  const snapshot = Object.fromEntries(
+    Object.entries(db.inserts).map(([table, rows]) => [table, rows.length])
+  );
+
+  assert.equal(seedIfEmpty(db), false);
+  for (const [table, expectedCount] of Object.entries(snapshot)) {
+    assert.equal(
+      db.inserts[table].length,
+      expectedCount,
+      `expected ${table} count to stay ${expectedCount} after second seedIfEmpty call`
+    );
+  }
+
+  const preseededDb = createMockDb(1);
+  assert.equal(seedIfEmpty(preseededDb), false);
+  for (const [table, rows] of Object.entries(preseededDb.inserts)) {
+    assert.equal(rows.length, 0, `expected zero inserts into ${table} when donors is non-empty`);
   }
 });

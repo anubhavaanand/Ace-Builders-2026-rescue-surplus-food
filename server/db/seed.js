@@ -221,4 +221,26 @@ function seedIfEmpty(db) {
   return true;
 }
 
-module.exports = { seedIfEmpty };
+function getSeedCounts() {
+  const baseListings = LISTINGS.length;
+  const basePayments = LISTINGS.filter((l) => l.status === 'delivered').length;
+  const impactEventKinds = [...IMPACT_EVENT_KINDS];
+
+  return {
+    donors: DONORS.length,
+    receivers: RECEIVERS.length,
+    volunteers: VOLUNTEERS.length,
+    baseListings,
+    historyListings: HISTORY_DAYS,
+    totalListings: baseListings + HISTORY_DAYS,
+    basePayments,
+    historyPayments: HISTORY_DAYS,
+    totalPayments: basePayments + HISTORY_DAYS,
+    historyDays: HISTORY_DAYS,
+    impactEventKinds,
+    impactEventsPerHistoryDay: impactEventKinds.length,
+    impactEvents: EXPECTED_HISTORY_IMPACT_EVENTS,
+  };
+}
+
+module.exports = { seedIfEmpty, getSeedCounts };
