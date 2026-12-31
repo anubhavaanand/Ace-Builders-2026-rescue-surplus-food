@@ -23,12 +23,15 @@ function createHarness(seed = {}) {
       if (normalized.startsWith('SELECT id, area FROM donors WHERE id = ?')) {
         return { get: (id) => donors.get(id) };
       }
+      if (normalized.startsWith('SELECT type FROM donors WHERE id = ?')) {
+        return { get: (id) => donors.get(id) };
+      }
       if (normalized === 'SELECT * FROM receivers') {
         return { all: () => receivers };
       }
       if (normalized.startsWith('INSERT INTO listings')) {
         return {
-          run: (id, donor_id, food_type, quantity_value, quantity_unit, pickup_by, storage, allergens, area, lat, lng, expires_at) => {
+          run: (id, donor_id, food_type, quantity_value, quantity_unit, pickup_by, storage, allergens, photo_data_url, area, city_zone_id, lat, lng, expires_at) => {
             insertedListings.push({
               id,
               donor_id,
@@ -38,7 +41,9 @@ function createHarness(seed = {}) {
               pickup_by,
               storage,
               allergens,
+              photo_data_url,
               area,
+              city_zone_id,
               lat,
               lng,
               expires_at,
@@ -55,6 +60,9 @@ function createHarness(seed = {}) {
       }
       if (normalized.startsWith('SELECT l.*, d.name AS donor_name')) {
         return { get: (id) => listings.get(id) };
+      }
+      if (normalized.startsWith('SELECT r.lat, r.lng FROM matches m JOIN receivers r ON r.id = m.receiver_id WHERE m.listing_id = ? ORDER BY m.score DESC LIMIT 1')) {
+        return { get: () => undefined };
       }
       throw new Error(`Unexpected SQL in test harness: ${normalized}`);
     },
