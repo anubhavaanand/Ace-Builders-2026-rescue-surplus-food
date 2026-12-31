@@ -40,3 +40,6 @@ export const transitionListing = (id, body) => request('POST', `/listings/${id}/
 export const getListing = (id, role) =>
   request('GET', `/listings/${id}${role ? `?role=${encodeURIComponent(role)}` : ''}`);
 export const getImpact = () => request('GET', '/impact');
+export const getDonors = () => request('GET', '/donors');
+export const getDonorHistory = (donorId) =>
+  request('GET', `/donors/${encodeURIComponent(donorId)}/history`);
