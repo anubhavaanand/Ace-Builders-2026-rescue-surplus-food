@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const express = require('express');
-const { getDb } = require('../db/connection');
+const { getDb, DEFAULT_CITY_ZONE_ID } = require('../db/connection');
 const { validateListing, notFound } = require('../middleware/validate');
 const { scoreFor, parseUtc, toSqlDatetime } = require('../services/matching');
 const { applyExpiry } = require('../services/expiry');
@@ -27,14 +27,19 @@ router.post('/', validateListing, (req, res) => {
   const id = crypto.randomUUID();
   const pickupBy = toSqlDatetime(parseUtc(b.pickup_by));
   const allergens = JSON.stringify(Array.isArray(b.allergens) ? b.allergens : []);
+  const rawZone = b.city_zone_id;
+  if (rawZone !== undefined && rawZone !== null && typeof rawZone !== 'string') {
+    return res.status(400).json({ error: 'city_zone_id must be a string', field: 'city_zone_id' });
+  }
+  const cityZoneId = typeof rawZone === 'string' && rawZone.trim() ? rawZone.trim() : DEFAULT_CITY_ZONE_ID;
   const listing = { quantity_value: b.quantity_value, pickup_by: pickupBy, lat: b.lat, lng: b.lng };
   const nowMs = Date.now();
 
   const insertListing = db.prepare(`
     INSERT INTO listings (
       id, donor_id, food_type, quantity_value, quantity_unit, pickup_by, storage, allergens,
-      area, lat, lng, status, expires_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'posted', ?)
+      area, city_zone_id, lat, lng, status, expires_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'posted', ?)
   `);
   const insertMatch = db.prepare(`
     INSERT INTO matches (listing_id, receiver_id, score, distance_score, quantity_fit_score, time_to_spoil_score, need_score)
@@ -53,6 +58,7 @@ router.post('/', validateListing, (req, res) => {
       b.storage,
       allergens,
       req.donor.area,
+      cityZoneId,
       b.lat,
       b.lng,
       pickupBy
@@ -63,7 +69,13 @@ router.post('/', validateListing, (req, res) => {
     }
   })();
 
-  res.status(201).json({ id, status: 'posted', matched_count: receivers.length, expires_at: pickupBy });
+  res.status(201).json({
+    id,
+    status: 'posted',
+    matched_count: receivers.length,
+    expires_at: pickupBy,
+    city_zone_id: cityZoneId,
+  });
 
 });
 
