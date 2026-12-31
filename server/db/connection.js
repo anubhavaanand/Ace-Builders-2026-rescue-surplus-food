@@ -33,6 +33,13 @@ function migrateListingsSchema(database) {
   return migrated;
 }
 
+function ensureMigrations(database) {
+  const columns = database.pragma('table_info(listings)');
+  if (!columns.some((col) => col.name === 'photo_data_url')) {
+    database.exec('ALTER TABLE listings ADD COLUMN photo_data_url TEXT');
+  }
+}
+
 function getDb() {
   if (db) return db;
   fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
@@ -41,6 +48,7 @@ function getDb() {
   // Migrate pre-existing listings tables before schema.sql creates idx_listings_city_zone_id.
   migrateListingsSchema(db);
   db.exec(fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8'));
+  ensureMigrations(db);
   return db;
 }
 
