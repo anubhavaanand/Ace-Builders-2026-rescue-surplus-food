@@ -152,3 +152,87 @@ test('getDonorHistory returns null for missing or invalid donor ids', () => {
   assert.equal(getDonorHistory(db, undefined), null);
   assert.equal(getDonorHistory(db, 123), null);
 });
+
+test('getDonorHistory handles donor with no listings', () => {
+  const db = createMockDb({
+    donors: [{ id: 'D9', name: 'Empty Kitchen', type: 'restaurant', area: 'Koramangala', lat: 12.9, lng: 77.6, is_verified: 0 }],
+    listings: SAMPLE_LISTINGS,
+  });
+  const result = getDonorHistory(db, 'D9');
+  assert.ok(result);
+  assert.equal(result.donor.id, 'D9');
+  assert.deepEqual(result.summary, {
+    total_posted: 0,
+    total_delivered: 0,
+    total_expired: 0,
+    total_active: 0,
+    meals_rescued: 0,
+    kg_diverted: 0,
+    co2e_avoided_kg: 0,
+  });
+  assert.deepEqual(result.listings, []);
+});
+
+test('getDonorHistory trims donorId, counts claimed/collected as active, and falls back on malformed allergens', () => {
+  const db = createMockDb({
+    donors: SAMPLE_DONORS,
+    listings: [
+      {
+        id: 'L10',
+        donor_id: 'D2',
+        food_type: 'veg',
+        quantity_value: 10,
+        quantity_unit: 'meals',
+        status: 'claimed',
+        posted_at: '2026-12-05 10:00:00',
+        allergens: '{bad json',
+      },
+      {
+        id: 'L11',
+        donor_id: 'D2',
+        food_type: 'egg',
+        quantity_value: 12,
+        quantity_unit: 'meals',
+        status: 'collected',
+        posted_at: '2026-12-05 10:00:00',
+        allergens: ['egg'],
+      },
+      {
+        id: 'L12',
+        donor_id: 'D2',
+        food_type: 'non_veg',
+        quantity_value: 4,
+        quantity_unit: 'kg',
+        status: 'delivered',
+        posted_at: 'invalid-date',
+        allergens: null,
+      },
+    ],
+  });
+
+  const result = getDonorHistory(db, '  D2  ');
+  assert.ok(result);
+  assert.deepEqual(result.summary, {
+    total_posted: 3,
+    total_delivered: 1,
+    total_expired: 0,
+    total_active: 2,
+    meals_rescued: 10,
+    kg_diverted: 4,
+    co2e_avoided_kg: 10,
+  });
+  // Valid dates come before invalid-date; ties break by id DESC.
+  assert.deepEqual(
+    result.listings.map((l) => l.id),
+    ['L11', 'L10', 'L12']
+  );
+  assert.deepEqual(result.listings[0].allergens, ['egg']);
+  assert.deepEqual(result.listings[1].allergens, []);
+  assert.deepEqual(result.listings[2].allergens, []);
+});
+
+test('listDonors returns empty array when no donors exist', () => {
+  const db = createMockDb({ donors: [], listings: [] });
+  assert.deepEqual(listDonors(db), []);
+});
+
