@@ -120,7 +120,7 @@ All data in this application is **100% synthetic**. No real names, addresses, ph
 
 | Rule | How we comply |
 |---|---|
-| No food safety certification | Disclaimer on every listing: *"We connect donors and receivers. We do not certify food safety."* |
+| No food safety certification | Disclaimer on every listing: *"Rescue the Surplus connects donors and receivers. We do not inspect, certify, or guarantee the safety of any food item. Handle all food with standard hygiene practices."* |
 | No tax or legal promises | No such language anywhere in the UI |
 | Synthetic data only | All seed data is fictional (Bengaluru zone, synthetic names and coordinates) |
 | Built in Codebenders + Nexen | See Prompt Log for full build history |

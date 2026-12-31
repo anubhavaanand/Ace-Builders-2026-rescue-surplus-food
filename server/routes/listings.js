@@ -12,7 +12,8 @@ const HANDLING = {
   cold: 'Keep at or below 5°C',
   ambient: 'Store in a dry, cool place',
 };
-const DISCLAIMER = "Food safety is the donor's responsibility. Check the food before you serve.";
+const DISCLAIMER =
+  'Rescue the Surplus connects donors and receivers. We do not inspect, certify, or guarantee the safety of any food item. Handle all food with standard hygiene practices.';
 
 // Target status -> the status it may come from, and the timestamp column to set.
 const TRANSITIONS = {
@@ -273,5 +274,7 @@ router.get('/:id', (req, res) => {
   });
 });
 
+
+router.DISCLAIMER = DISCLAIMER;
 
 module.exports = router;
