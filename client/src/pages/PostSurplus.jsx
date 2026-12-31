@@ -3,6 +3,7 @@ import { createListing } from '../api/client.js';
 import { useRoleContext } from '../context/RoleContext.jsx';
 import useTimer from '../hooks/useTimer.js';
 import Timer from '../components/Timer.jsx';
+import SuggestedContributionCard from '../components/SuggestedContributionCard.jsx';
 
 // Donor locations copied from server/db/seed.js (DONORS). Keep in sync with the seed.
 const DONOR_LOCATIONS = {
@@ -13,6 +14,15 @@ const DONOR_LOCATIONS = {
   D5: { area: 'HSR Layout', lat: 12.9116, lng: 77.6389 },
   D6: { area: 'Jayanagar', lat: 12.9308, lng: 77.5831 },
 };
+const DONOR_TYPES = {
+  D1: 'caterer',
+  D2: 'restaurant',
+  D3: 'hostel_mess',
+  D4: 'event_organiser',
+  D5: 'restaurant',
+  D6: 'hostel_mess',
+};
+const LARGE_DONOR_TYPES = new Set(['caterer', 'hotel', 'cloud_kitchen', 'event_organiser']);
 
 const FOOD_OPTIONS = [
   { value: 'veg', label: 'Veg' },
@@ -216,8 +226,11 @@ export default function PostSurplus() {
       <Timer display={formatted} frozen={frozen} />
 
       {posted && (
-        <div role="status" className="rounded-xl bg-green-600 p-4 font-semibold text-white">
-          Posted in {formatted} • {posted.matched_count} receivers matched • Listing #{posted.id}
+        <div className="space-y-3">
+          <div role="status" className="rounded-xl bg-green-600 p-4 font-semibold text-white">
+            Posted in {formatted} • {posted.matched_count} receivers matched • Listing #{posted.id}
+          </div>
+          <SuggestedContributionCard suggestion={posted.suggested_contribution} />
         </div>
       )}
 
@@ -335,6 +348,12 @@ export default function PostSurplus() {
             </div>
           )}
         </Field>
+
+        <p className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">
+          {LARGE_DONOR_TYPES.has(DONOR_TYPES[donorId])
+            ? 'Optional suggested contribution: ₹20 base + ₹5/km — shown after matching as a suggestion only, never a gate. Receivers always pay ₹0.'
+            : 'Free to post (₹0) for small donors. Larger donors see an optional ₹20 base + ₹5/km suggestion — never a gate; receivers always pay ₹0.'}
+        </p>
 
         <button
           type="submit"
