@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS listings (
   pickup_by DATETIME NOT NULL,
   storage TEXT NOT NULL CHECK (storage IN ('hot','cold','ambient')),
   allergens TEXT NOT NULL DEFAULT '[]',
+  photo_data_url TEXT,
   area TEXT NOT NULL,
   lat REAL NOT NULL,
   lng REAL NOT NULL,

@@ -1,5 +1,6 @@
 const { getDb } = require('../db/connection');
 const { parseUtc } = require('../services/matching');
+const { validatePhotoDataUrl } = require('../services/photoValidation');
 
 const FOOD_TYPES = ['veg', 'non_veg', 'egg'];
 const UNITS = ['meals', 'kg'];
@@ -52,9 +53,13 @@ function validateListing(req, res, next) {
   if (b.allergens !== undefined && !Array.isArray(b.allergens)) {
     return fail(res, 'allergens', 'allergens must be an array');
   }
-
+  const photoCheck = validatePhotoDataUrl(b.photo_data_url);
+  if (!photoCheck.valid) {
+    return fail(res, 'photo_data_url', photoCheck.error);
+  }
 
   req.donor = donor;
+  req.photoDataUrl = photoCheck.value;
   next();
 }
 
