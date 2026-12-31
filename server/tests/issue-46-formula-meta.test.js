@@ -66,4 +66,74 @@ describe('getImpact formula_meta.meals_saved.inputs (issue #46)', () => {
     assert.equal(inputs.total_quantity, 100);
     assert.equal(result.metrics.meals_saved, 100);
   });
+
+  it('returns 0 for delivered_listing_count and total_quantity when no listings are delivered', () => {
+    const db = createMockDb({
+      listings: [
+        { id: 'L1', status: 'posted', quantity_value: 50, quantity_unit: 'meals' },
+        { id: 'L2', status: 'claimed', quantity_value: 10, quantity_unit: 'kg' },
+      ],
+      payments: [],
+    });
+
+    const result = getImpact(db);
+    const { inputs } = result.formula_meta.meals_saved;
+
+    assert.deepEqual(inputs, { delivered_listing_count: 0, total_quantity: 0 });
+    assert.equal(result.metrics.meals_saved, 0);
+    assert.equal(result.metrics.kg_diverted, 0);
+    assert.equal(result.metrics.co2e_avoided_kg, 0);
+    assert.equal(result.metrics.cost_per_meal_saved, 0);
+  });
+
+  it('matches r2-rounded fractional kg-to-meals conversion in total_quantity', () => {
+    const db = createMockDb({
+      listings: [
+        { id: 'L1', status: 'delivered', quantity_value: 1.5, quantity_unit: 'kg' }, // 3.75 meals
+        { id: 'L2', status: 'delivered', quantity_value: 10, quantity_unit: 'meals' },
+        { id: 'L3', status: 'delivered', quantity_value: 0.333, quantity_unit: 'kg' }, // 0.8325 meals
+      ],
+      payments: [
+        { listing_id: 'L1', donor_contribution: 100, csr_coverage: 50, receiver_charge: 0 },
+      ],
+    });
+
+    // Raw sum = 3.75 + 10 + 0.8325 = 14.5825 -> r2 = 14.58
+    const result = getImpact(db);
+    const { inputs } = result.formula_meta.meals_saved;
+
+    assert.deepEqual(inputs, { delivered_listing_count: 3, total_quantity: 14.58 });
+    assert.equal(result.formula_meta.kg_diverted.inputs.meals_saved, inputs.total_quantity);
+    assert.equal(result.metrics.meals_saved, Math.round(inputs.total_quantity));
+    assert.equal(result.metrics.meals_saved, 15);
+  });
+
+  it('handles large totals accurately and keeps inputs serializable for MetricBox', () => {
+    const db = createMockDb({
+      listings: [
+        { id: 'L1', status: 'delivered', quantity_value: 500000, quantity_unit: 'meals' },
+        { id: 'L2', status: 'delivered', quantity_value: 200000, quantity_unit: 'kg' }, // 500000 meals
+        { id: 'L3', status: 'delivered', quantity_value: 250000.5, quantity_unit: 'meals' },
+      ],
+      payments: [
+        { listing_id: 'L1', donor_contribution: 1000000, csr_coverage: 500000, receiver_charge: 0 },
+      ],
+    });
+
+    const result = getImpact(db);
+    const { inputs } = result.formula_meta.meals_saved;
+
+    assert.deepEqual(inputs, {
+      delivered_listing_count: 3,
+      total_quantity: 1250000.5,
+    });
+    assert.equal(result.metrics.meals_saved, 1250001);
+    assert.deepEqual(
+      Object.entries(inputs).map(([k, v]) => [k, String(v)]),
+      [
+        ['delivered_listing_count', '3'],
+        ['total_quantity', '1250000.5'],
+      ]
+    );
+  });
 });
