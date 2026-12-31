@@ -24,8 +24,9 @@ function getImpact(db) {
     .get().n;
   const kgDiverted = r1(mealsSaved * KG_PER_MEAL);
   const co2eAvoidedKg = r1(kgDiverted * CO2_KG_PER_MEAL);
-  const totalFunding = r2(funding.donor_contribution + funding.csr_coverage);
-  const costPerMealSaved = mealsSaved > 0 ? r2(totalFunding / mealsSaved) : 0;
+  // receiver_charge = 0 is enforced in payments schema, so total logistics spend is donor + CSR coverage
+  const totalLogisticsSpend = r2(funding.donor_contribution + funding.csr_coverage);
+  const costPerMealSaved = mealsSaved > 0 ? r2(totalLogisticsSpend / mealsSaved) : 0;
 
   const formula_meta = {
     meals_saved: {
@@ -41,8 +42,8 @@ function getImpact(db) {
       inputs: { kg_diverted: kgDiverted, co2e_factor: CO2_KG_PER_MEAL },
     },
     cost_per_meal_saved: {
-      formula: 'SUM(donor_contribution + csr_coverage) over delivered listings / SUM(quantity_value) over delivered listings',
-      inputs: { total_funding: totalFunding, meals_saved: mealsSaved },
+      formula: 'total_logistics_spend ÷ meals_delivered',
+      inputs: { total_logistics_spend: totalLogisticsSpend, meals_delivered: mealsSaved },
     },
   };
 
