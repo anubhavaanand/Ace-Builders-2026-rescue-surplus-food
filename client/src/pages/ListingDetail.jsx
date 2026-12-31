@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import Disclaimer from '../components/Disclaimer.jsx';
+import SuggestedContributionCard from '../components/SuggestedContributionCard.jsx';
 import { getListing, parseServerDate } from '../api/client.js';
 import { useRoleContext } from '../context/RoleContext.jsx';
 
@@ -129,6 +130,8 @@ export default function ListingDetail() {
       )}
 
       <p className="text-lg font-bold text-red-700">Do not consume after {doNotConsumeText}</p>
+
+      <SuggestedContributionCard suggestion={data.suggested_contribution} />
 
       <Disclaimer />
     </article>
