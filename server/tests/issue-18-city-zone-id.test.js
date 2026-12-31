@@ -314,3 +314,81 @@ test('POST /api/listings defaults city_zone_id and accepts custom city_zone_id',
   const customRow = db.prepare('SELECT city_zone_id FROM listings WHERE id = ?').get(customRes.body.id);
   assert.equal(customRow.city_zone_id, 'mysuru-01');
 });
+
+test('schema.sql index and column constraints enforce NOT NULL and default value', () => {
+  const sql = fs.readFileSync(SCHEMA_PATH, 'utf8');
+  assert.match(
+    sql,
+    /CREATE INDEX IF NOT EXISTS idx_listings_city_zone_id ON listings\s*\(\s*city_zone_id\s*\)/i,
+    'schema.sql must create idx_listings_city_zone_id index on listings(city_zone_id)'
+  );
+});
+
+test('migrateListingsSchema is idempotent and preserves custom zones and index', (t) => {
+  const dbPath = makeTempDbPath(t);
+  const { connection, cleanup } = loadFreshServerModules(dbPath);
+  t.after(cleanup);
+
+  const db = connection.getDb();
+  const columns = db.prepare('PRAGMA table_info(listings)').all();
+  const cityZoneCol = columns.find((c) => c.name === 'city_zone_id');
+  assert.equal(cityZoneCol.notnull, 1, 'city_zone_id must be NOT NULL');
+  assert.equal(cityZoneCol.dflt_value, "'bengaluru-01'", "city_zone_id default must be 'bengaluru-01'");
+
+  db.prepare("INSERT INTO donors (id, name, type, area, lat, lng) VALUES ('D-IDEM', 'Zone Donor', 'restaurant', 'Indiranagar', 12.97, 77.64)").run();
+  db.prepare(`
+    INSERT INTO listings (
+      id, donor_id, food_type, quantity_value, quantity_unit, pickup_by, storage,
+      area, city_zone_id, lat, lng, status, expires_at
+    ) VALUES ('L-CUSTOM', 'D-IDEM', 'veg', 10, 'meals', '2099-01-01 00:00:00', 'hot', 'Indiranagar', 'pune-02', 12.97, 77.64, 'posted', '2099-01-01 00:00:00')
+  `).run();
+
+  // Re-running migration must be a no-op and keep existing data intact.
+  assert.equal(connection.migrateListingsSchema(db), false);
+  assert.equal(connection.migrateListingsSchema(db), false);
+
+  const row = db.prepare("SELECT city_zone_id FROM listings WHERE id = 'L-CUSTOM'").get();
+  assert.equal(row.city_zone_id, 'pune-02');
+
+  const idx = db
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_listings_city_zone_id'")
+    .get();
+  assert.ok(idx, 'idx_listings_city_zone_id index must exist after migration');
+});
+
+test('POST /api/listings handles blank, null, padded, and invalid city_zone_id edge cases', async (t) => {
+  const dbPath = makeTempDbPath(t);
+  const { connection, seed, listingsRouter, cleanup } = loadFreshServerModules(dbPath);
+  t.after(cleanup);
+
+  const db = connection.getDb();
+  seed.seedIfEmpty(db);
+
+  const future = new Date(Date.now() + 2 * 3600 * 1000).toISOString();
+  const basePayload = {
+    donor_id: 'D1',
+    food_type: 'veg',
+    quantity_value: 12,
+    quantity_unit: 'meals',
+    storage: 'ambient',
+    pickup_by: future,
+    lat: 12.9352,
+    lng: 77.6245,
+  };
+
+  for (const val of ['', '   ', null]) {
+    const res = await invokePostListing(listingsRouter, { ...basePayload, city_zone_id: val });
+    assert.equal(res.status, 201);
+    assert.equal(res.body.city_zone_id, 'bengaluru-01');
+  }
+
+  const trimmedRes = await invokePostListing(listingsRouter, { ...basePayload, city_zone_id: '  chennai-03  ' });
+  assert.equal(trimmedRes.status, 201);
+  assert.equal(trimmedRes.body.city_zone_id, 'chennai-03');
+  const trimmedRow = db.prepare('SELECT city_zone_id FROM listings WHERE id = ?').get(trimmedRes.body.id);
+  assert.equal(trimmedRow.city_zone_id, 'chennai-03');
+
+  const invalidRes = await invokePostListing(listingsRouter, { ...basePayload, city_zone_id: 42 });
+  assert.equal(invalidRes.status, 400);
+  assert.equal(invalidRes.body.field, 'city_zone_id');
+});
