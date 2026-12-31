@@ -30,7 +30,7 @@ function getImpact(db) {
   const formula_meta = {
     meals_saved: {
       formula: 'SUM(quantity_value) over listings with status = delivered',
-      inputs: { delivered_listing_count: deliveredCount },
+      inputs: { delivered_listing_count: deliveredCount, total_quantity: mealsSaved },
     },
     kg_diverted: {
       formula: 'meals_saved * 0.4',
