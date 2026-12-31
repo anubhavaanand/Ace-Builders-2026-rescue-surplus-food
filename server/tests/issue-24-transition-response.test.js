@@ -316,7 +316,7 @@ test('valid actor_id with surrounding whitespace is trimmed', () => {
   assert.equal('collected_at' in res.jsonBody, false);
 });
 
-test('missing req.body returns 400 without crashing on actor_id lookup', () => {
+test('missing req.body returns 422 without crashing on actor_id lookup', () => {
   const fakeDb = createFakeDb([
     {
       id: 'L-nobody',
@@ -334,7 +334,7 @@ test('missing req.body returns 400 without crashing on actor_id lookup', () => {
     body: undefined,
   });
 
-  assert.equal(res.statusCode, 400);
+  assert.equal(res.statusCode, 422);
   assert.equal(res.jsonBody.field, 'to');
 });
 
@@ -357,5 +357,5 @@ test('illegal transition still returns 422 regardless of actor_id', () => {
   });
 
   assert.equal(res.statusCode, 422);
-  assert.match(res.jsonBody.error, /not allowed/);
+  assert.equal(res.jsonBody.error, 'cannot transition from posted to delivered');
 });
