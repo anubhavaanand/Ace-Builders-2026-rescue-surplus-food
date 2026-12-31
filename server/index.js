@@ -4,6 +4,7 @@ const { getDb } = require('./db/connection');
 const { seedIfEmpty } = require('./db/seed');
 const listingsRouter = require('./routes/listings');
 const impactRouter = require('./routes/impact');
+const donorsRouter = require('./routes/donors');
 
 const app = express();
 app.use(express.json({ limit: '1mb' }));
@@ -15,6 +16,7 @@ if (db.prepare('SELECT COUNT(*) AS n FROM donors').get().n === 0) {
 
 app.use('/api/listings', listingsRouter);
 app.use('/api/impact', impactRouter);
+app.use('/api/donors', donorsRouter);
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 
 if (process.env.NODE_ENV === 'production') {
