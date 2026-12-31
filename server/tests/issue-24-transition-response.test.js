@@ -217,3 +217,145 @@ test('missing actor_id defaults to null in transition response', () => {
   assert.equal(res.statusCode, 200);
   assert.equal(res.jsonBody.actor_id, null);
 });
+
+test('collected transition omits delivered_at key', () => {
+  const fakeDb = createFakeDb([
+    {
+      id: 'L5',
+      status: 'claimed',
+      quantity_value: 12,
+      quantity_unit: 'meals',
+      collected_at: null,
+      delivered_at: null,
+    },
+  ]);
+  const handler = loadTransitionHandler(fakeDb);
+
+  const res = invoke(handler, {
+    id: 'L5',
+    body: { to: 'collected', actor_id: 'V1' },
+  });
+
+  assert.equal(res.statusCode, 200);
+  assert.equal('collected_at' in res.jsonBody, true);
+  assert.equal('delivered_at' in res.jsonBody, false);
+});
+
+test('empty or whitespace-only actor_id normalizes to null', () => {
+  for (const [idx, actor_id] of ['', '   ', '\t\n '].entries()) {
+    const id = `L-ws-${idx}`;
+    const fakeDb = createFakeDb([
+      {
+        id,
+        status: 'claimed',
+        quantity_value: 5,
+        quantity_unit: 'meals',
+        collected_at: null,
+        delivered_at: null,
+      },
+    ]);
+    const handler = loadTransitionHandler(fakeDb);
+
+    const res = invoke(handler, {
+      id,
+      body: { to: 'collected', actor_id },
+    });
+
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.jsonBody.actor_id, null);
+  }
+});
+
+test('non-string actor_id values normalize to null', () => {
+  const invalidValues = [null, 123, 0, true, false, { id: 'V1' }, ['V1']];
+  for (const [idx, actor_id] of invalidValues.entries()) {
+    const id = `L-non-str-${idx}`;
+    const fakeDb = createFakeDb([
+      {
+        id,
+        status: 'claimed',
+        quantity_value: 5,
+        quantity_unit: 'meals',
+        collected_at: null,
+        delivered_at: null,
+      },
+    ]);
+    const handler = loadTransitionHandler(fakeDb);
+
+    const res = invoke(handler, {
+      id,
+      body: { to: 'collected', actor_id },
+    });
+
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.jsonBody.actor_id, null);
+  }
+});
+
+test('valid actor_id with surrounding whitespace is trimmed', () => {
+  const fakeDb = createFakeDb([
+    {
+      id: 'L-trim',
+      status: 'collected',
+      quantity_value: 8,
+      quantity_unit: 'meals',
+      collected_at: '2026-11-22 22:55:00',
+      delivered_at: null,
+    },
+  ]);
+  const handler = loadTransitionHandler(fakeDb);
+
+  const res = invoke(handler, {
+    id: 'L-trim',
+    body: { to: 'delivered', actor_id: '  V1  ' },
+  });
+
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.jsonBody.actor_id, 'V1');
+  assert.equal(res.jsonBody.delivered_at, '2026-11-22 23:10:00');
+  assert.equal('collected_at' in res.jsonBody, false);
+});
+
+test('missing req.body returns 400 without crashing on actor_id lookup', () => {
+  const fakeDb = createFakeDb([
+    {
+      id: 'L-nobody',
+      status: 'claimed',
+      quantity_value: 15,
+      quantity_unit: 'meals',
+      collected_at: null,
+      delivered_at: null,
+    },
+  ]);
+  const handler = loadTransitionHandler(fakeDb);
+
+  const res = invoke(handler, {
+    id: 'L-nobody',
+    body: undefined,
+  });
+
+  assert.equal(res.statusCode, 400);
+  assert.equal(res.jsonBody.field, 'to');
+});
+
+test('illegal transition still returns 422 regardless of actor_id', () => {
+  const fakeDb = createFakeDb([
+    {
+      id: 'L-illegal',
+      status: 'posted',
+      quantity_value: 15,
+      quantity_unit: 'meals',
+      collected_at: null,
+      delivered_at: null,
+    },
+  ]);
+  const handler = loadTransitionHandler(fakeDb);
+
+  const res = invoke(handler, {
+    id: 'L-illegal',
+    body: { to: 'delivered', actor_id: 999 },
+  });
+
+  assert.equal(res.statusCode, 422);
+  assert.match(res.jsonBody.error, /not allowed/);
+});
