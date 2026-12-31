@@ -4,6 +4,7 @@ const { getDb } = require('../db/connection');
 const { validateListing, notFound } = require('../middleware/validate');
 const { scoreFor, parseUtc, toSqlDatetime } = require('../services/matching');
 const { applyExpiry } = require('../services/expiry');
+const { buildPickupRecord } = require('../services/pickupRecord');
 
 const router = express.Router();
 
@@ -242,7 +243,7 @@ router.get('/:id', (req, res) => {
   const db = getDb();
   const listing = db
     .prepare(
-      'SELECT l.*, d.name AS donor_name, d.type AS donor_type, v.name AS claimed_by_volunteer_name FROM listings l JOIN donors d ON d.id = l.donor_id LEFT JOIN volunteers v ON v.id = l.claimed_by_volunteer_id WHERE l.id = ?'
+      'SELECT l.*, d.name AS donor_name, d.type AS donor_type, v.name AS claimed_by_volunteer_name, r.name AS claimed_by_receiver_name FROM listings l JOIN donors d ON d.id = l.donor_id LEFT JOIN volunteers v ON v.id = l.claimed_by_volunteer_id LEFT JOIN receivers r ON r.id = l.claimed_by_receiver_id WHERE l.id = ?'
     )
     .get(req.params.id);
   if (!listing) return notFound(res, 'listing not found');
@@ -269,6 +270,7 @@ router.get('/:id', (req, res) => {
     allergens,
     disclaimer: DISCLAIMER,
     pickup_instructions: pickupInstructions,
+    pickup_record: buildPickupRecord(listing),
   });
 });
 
