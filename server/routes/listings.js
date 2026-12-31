@@ -164,7 +164,7 @@ router.post('/:id/claim', (req, res) => {
 });
 
 
-// POST /api/listings/:id/transition   body: { to }
+// POST /api/listings/:id/transition   body: { to, actor_id }
 router.post('/:id/transition', (req, res) => {
   const db = getDb();
   const to = req.body ? req.body.to : undefined;
@@ -227,9 +227,14 @@ router.post('/:id/transition', (req, res) => {
   });
 
   if (!apply()) return notAllowed();
+  // Contract (04-API-CONTRACT.md): return the target state's timestamp column
+  // (`collected_at` or `delivered_at`, extending the spec's `collected` example)
+  // and echo the caller-supplied `actor_id` since transitions have no auth layer
+  // or separate actor column on `listings`.
   const stamps = db.prepare('SELECT collected_at, delivered_at FROM listings WHERE id = ?').get(req.params.id);
-  const stampKey = to === 'delivered' ? 'delivered_at' : 'collected_at';
-  const actor_id = req.body && req.body.actor_id !== undefined ? req.body.actor_id : null;
+  const stampKey = rule.column;
+  const rawActorId = req.body ? req.body.actor_id : undefined;
+  const actor_id = typeof rawActorId === 'string' && rawActorId.trim() !== '' ? rawActorId.trim() : null;
   res.status(200).json({
     listing_id: req.params.id,
     status: to,
