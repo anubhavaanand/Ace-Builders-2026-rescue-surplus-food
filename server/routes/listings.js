@@ -171,8 +171,9 @@ router.post('/:id/transition', (req, res) => {
   if (to === 'claimed') {
     return res.status(422).json({ error: 'claimed must be set through POST /api/listings/:id/claim' });
   }
+  // §11.9 state machine: any transition outside posted -> claimed -> collected -> delivered returns 422.
   if (!Object.prototype.hasOwnProperty.call(TRANSITIONS, to)) {
-    return res.status(400).json({ error: 'to must be collected or delivered', field: 'to' });
+    return res.status(422).json({ error: 'to must be collected or delivered', field: 'to' });
   }
 
   const listing = db.prepare('SELECT status, quantity_value, quantity_unit FROM listings WHERE id = ?').get(req.params.id);
