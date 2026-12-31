@@ -124,3 +124,65 @@ test('getCsrSummary rounds non-integer meal counts and monetary ratios accuratel
   assert.equal(amountSum, 200.33);
   assert.equal(mealsSum, 75);
 });
+
+test('getCsrSummary handles zero delivered listings without NaN or divide-by-zero', () => {
+  const db = createMockDb({
+    mealsTotal: 0,
+    fundingRow: {
+      donor_contribution: 0,
+      csr_coverage: 0,
+      receiver_charge: 0,
+      sponsored_deliveries: 0,
+    },
+  });
+
+  const summary = getCsrSummary(db);
+
+  assert.equal(summary.total_csr_coverage, 0);
+  assert.equal(summary.total_donor_contribution, 0);
+  assert.equal(summary.total_funding, 0);
+  assert.equal(summary.receiver_paid, 0);
+  assert.equal(summary.sponsored_deliveries, 0);
+  assert.equal(summary.meals_sponsored, 0);
+  assert.equal(summary.effective_cost_per_meal, 0);
+  assert.equal(summary.csr_cost_per_meal, 0);
+  assert.equal(summary.csr_share_pct, 0);
+  assert.equal(summary.donor_share_pct, 0);
+  assert.deepEqual(summary.ratio, { csr_spent: 0, meals_saved: 0 });
+  assert.equal(summary.is_synthetic_breakdown, true);
+  assert.equal(summary.sponsors.length, 3);
+  for (const sponsor of summary.sponsors) {
+    assert.equal(sponsor.share_pct, 0);
+    assert.equal(sponsor.amount_covered, 0);
+    assert.equal(sponsor.meals_sponsored, 0);
+  }
+});
+
+test('getCsrSummary handles delivered meals when CSR coverage is zero', () => {
+  const db = createMockDb({
+    mealsTotal: 60,
+    fundingRow: {
+      donor_contribution: 180,
+      csr_coverage: 0,
+      receiver_charge: 0,
+      sponsored_deliveries: 0,
+    },
+  });
+
+  const summary = getCsrSummary(db);
+
+  assert.equal(summary.total_csr_coverage, 0);
+  assert.equal(summary.total_donor_contribution, 180);
+  assert.equal(summary.total_funding, 180);
+  assert.equal(summary.meals_sponsored, 60);
+  assert.equal(summary.effective_cost_per_meal, 3);
+  assert.equal(summary.csr_cost_per_meal, 0);
+  assert.equal(summary.csr_share_pct, 0);
+  assert.equal(summary.donor_share_pct, 100);
+  assert.equal(summary.receiver_paid, 0);
+  for (const sponsor of summary.sponsors) {
+    assert.equal(sponsor.amount_covered, 0);
+    assert.equal(sponsor.meals_sponsored, 0);
+    assert.equal(sponsor.share_pct, 0);
+  }
+});
