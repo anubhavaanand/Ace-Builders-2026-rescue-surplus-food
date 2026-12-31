@@ -179,7 +179,7 @@ router.post('/:id/transition', (req, res) => {
   if (!listing) return notFound(res, 'listing not found');
 
   const rule = TRANSITIONS[to];
-  const notAllowed = () => res.status(422).json({ error: `Transition ${listing.status} -> ${to} is not allowed` });
+  const notAllowed = () => res.status(422).json({ error: `cannot transition from ${listing.status} to ${to}` });
   if (listing.status !== rule.from) return notAllowed();
 
   const apply = db.transaction(() => {
