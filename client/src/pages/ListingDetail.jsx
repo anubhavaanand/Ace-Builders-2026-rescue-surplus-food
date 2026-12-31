@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import Disclaimer from '../components/Disclaimer.jsx';
-import { getListing } from '../api/client.js';
+import { getListing, parseServerDate } from '../api/client.js';
 import { useRoleContext } from '../context/RoleContext.jsx';
 
 export default function ListingDetail() {
@@ -35,10 +35,22 @@ export default function ListingDetail() {
   }
   if (!data) return <p className="text-gray-600">Loading listing…</p>;
 
-  const { listing, handling, allergens } = data;
+  const { listing, handling, allergens, pickup_record: pickupRecord } = data;
   const doNotConsumeAfter = handling?.do_not_consume_after;
   const doNotConsumeText = doNotConsumeAfter ? new Date(doNotConsumeAfter).toLocaleString() : '—';
   const expired = listing.status === 'expired' || handling?.time_window_minutes === 0;
+  const formatTimestamp = (value) => {
+    const parsed = parseServerDate(value);
+    return parsed ? parsed.toLocaleString() : '—';
+  };
+  const lifecycleRows = pickupRecord
+    ? [
+        { label: 'Posted', value: pickupRecord.posted_at },
+        { label: 'Claimed', value: pickupRecord.claimed_at },
+        { label: 'Collected', value: pickupRecord.collected_at },
+        { label: 'Delivered', value: pickupRecord.delivered_at },
+      ].filter((row) => Boolean(row.value))
+    : [];
 
   return (
     <article className="space-y-4">
@@ -65,6 +77,54 @@ export default function ListingDetail() {
         <section className="rounded-2xl border border-gray-200 p-4">
           <h2 className="font-semibold">Pickup instructions</h2>
           <p className="text-base">{data.pickup_instructions}</p>
+        </section>
+      )}
+
+      {pickupRecord && (
+        <section className="rounded-2xl border border-gray-200 p-4 space-y-2" aria-labelledby="pickup-record-heading">
+          <h2 id="pickup-record-heading" className="font-semibold">Pickup record</h2>
+          <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="text-gray-600">Status</dt>
+              <dd className="font-medium capitalize">{pickupRecord.status || '—'}</dd>
+            </div>
+            <div>
+              <dt className="text-gray-600">Pickup area</dt>
+              <dd className="font-medium">{pickupRecord.area || '—'}</dd>
+            </div>
+            <div>
+              <dt className="text-gray-600">Pickup window ends</dt>
+              <dd className="font-medium">{formatTimestamp(pickupRecord.pickup_by)}</dd>
+            </div>
+            {(pickupRecord.volunteer_name || pickupRecord.volunteer_id) && (
+              <div>
+                <dt className="text-gray-600">Assigned volunteer</dt>
+                <dd className="font-medium">
+                  {pickupRecord.volunteer_name || pickupRecord.volunteer_id}
+                  {pickupRecord.volunteer_name && pickupRecord.volunteer_id ? ` (${pickupRecord.volunteer_id})` : ''}
+                </dd>
+              </div>
+            )}
+            {(pickupRecord.receiver_name || pickupRecord.receiver_id) && (
+              <div>
+                <dt className="text-gray-600">Receiver</dt>
+                <dd className="font-medium">
+                  {pickupRecord.receiver_name || pickupRecord.receiver_id}
+                  {pickupRecord.receiver_name && pickupRecord.receiver_id ? ` (${pickupRecord.receiver_id})` : ''}
+                </dd>
+              </div>
+            )}
+          </dl>
+          {lifecycleRows.length > 0 && (
+            <dl className="grid grid-cols-1 gap-2 border-t border-gray-100 pt-2 text-sm sm:grid-cols-2">
+              {lifecycleRows.map((row) => (
+                <div key={row.label}>
+                  <dt className="text-gray-600">{row.label}</dt>
+                  <dd className="font-medium">{formatTimestamp(row.value)}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
         </section>
       )}
 
