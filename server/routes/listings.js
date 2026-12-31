@@ -176,7 +176,7 @@ router.post('/:id/transition', (req, res) => {
   }
 
   const listing = db.prepare('SELECT status, quantity_value, quantity_unit FROM listings WHERE id = ?').get(req.params.id);
-  if (!listing) return notFound(res, 'Listing not found');
+  if (!listing) return notFound(res, 'listing not found');
 
   const rule = TRANSITIONS[to];
   const notAllowed = () => res.status(422).json({ error: `Transition ${listing.status} -> ${to} is not allowed` });
